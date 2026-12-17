@@ -62,7 +62,7 @@ android {
         create("internal") {
             dimension = "mode"
             applicationIdSuffix = ".qa"
-            manifestPlaceholders["appLabel"] = "EWF PipSim QA"
+            manifestPlaceholders["appLabel"] = "EWF PipSim (Internal)"
         }
     }
 
