@@ -1,0 +1,31 @@
+name: analisis_market
+description: 'EWF PipSim - aplikasi analisis entry XAUUSD, JPN225 & HK50 dengan harga live, chart, indikator, sinyal AI, kalkulator risiko, dan simulasi demo trading.'
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  http: ^1.2.2
+  webview_flutter: ^4.10.0
+  shared_preferences: ^2.3.3
+  intl: ^0.20.2
+  url_launcher: ^6.3.2
+  google_fonts: ^8.1.0
+  flutter_svg: ^2.3.0
+  socket_io_client: ^3.0.0
+  cached_network_image: ^3.4.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/logos/
