@@ -78,8 +78,12 @@ class ApiService {
         }
         if (res.statusCode >= 400) {
           final msg = body?['error'] as String?;
-          if (res.statusCode >= 500) {
-            // 5xx = gangguan sisi server (bangun/redeploy) — layak diulang.
+          // 429 dengan body JSON = pembatas kita sendiri (kuota/limit) → jangan ulang.
+          // 429/5xx dengan body HTML (halaman challenge Cloudflare "Just a moment..."
+          // saat Render bangun) → gangguan sementara, layak diulang.
+          final challenge = body == null &&
+              (res.statusCode == 429 || res.statusCode >= 500);
+          if (challenge || res.statusCode >= 500) {
             lastErr = ApiException(
               msg ?? 'Tidak bisa terhubung ke backend: server sedang bangun (HTTP ${res.statusCode})',
               res.statusCode,
@@ -106,7 +110,7 @@ class ApiService {
         lastErr = ApiException('Tidak bisa terhubung ke backend: $e');
       }
       if (attempt < 3) {
-        await Future<void>.delayed(Duration(milliseconds: 1200 * attempt));
+        await Future<void>.delayed(Duration(milliseconds: 1500 * attempt));
       }
     }
     throw lastErr!;
