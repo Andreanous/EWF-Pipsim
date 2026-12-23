@@ -53,27 +53,63 @@ class ApiService {
       throw const ApiException(TrialGate.message);
     }
     final url = _uri(path, query);
-    try {
-      final res = await http.get(url, headers: {
-        'Accept': 'application/json',
-        'X-App-Key': AppConfig.appKey,
-        'X-Client-Id': clientId,
-        ...?extraHeaders,
-      })
-          .timeout(timeout ?? const Duration(seconds: 90));
-      final body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
-      if (res.statusCode >= 400) {
-        throw ApiException(body['error'] as String? ?? 'HTTP ${res.statusCode}', res.statusCode);
+    final headers = {
+      'Accept': 'application/json',
+      'X-App-Key': AppConfig.appKey,
+      'X-Client-Id': clientId,
+      ...?extraHeaders,
+    };
+    final perTry = timeout ?? const Duration(seconds: 90);
+
+    // Backend Render free tier tidur setelah 15 menit idle dan butuh belasan
+    // detik untuk bangun; saat bangun/redeploy, sesekali balasannya 502/503
+    // atau halaman HTML. Dulu satu kegagalan seperti itu langsung tampil
+    // sebagai "Tidak bisa terhubung ke backend" padahal sebentar lagi normal.
+    // Sekarang dicoba ulang otomatis (maks 3 kali) sebelum menyerah.
+    ApiException? lastErr;
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      try {
+        final res = await http.get(url, headers: headers).timeout(perTry);
+        Map<String, dynamic>? body;
+        try {
+          body = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        } catch (_) {
+          body = null;
+        }
+        if (res.statusCode >= 400) {
+          final msg = body?['error'] as String?;
+          if (res.statusCode >= 500) {
+            // 5xx = gangguan sisi server (bangun/redeploy) — layak diulang.
+            lastErr = ApiException(
+              msg ?? 'Tidak bisa terhubung ke backend: server sedang bangun (HTTP ${res.statusCode})',
+              res.statusCode,
+            );
+          } else {
+            // 4xx = permintaan ditolak (kuota, limit, app key) — jangan ulang.
+            throw ApiException(msg ?? 'HTTP ${res.statusCode}', res.statusCode);
+          }
+        } else if (body == null) {
+          lastErr = const ApiException(
+            'Tidak bisa terhubung ke backend: respons tidak valid',
+          );
+        } else {
+          return body;
+        }
+      } on ApiException {
+        rethrow;
+      } catch (e) {
+        final retryable = e is http.ClientException ||
+            e is FormatException ||
+            e.toString().contains('SocketException') ||
+            e.toString().contains('TimeoutException');
+        if (!retryable) rethrow;
+        lastErr = ApiException('Tidak bisa terhubung ke backend: $e');
       }
-      return body;
-    } on ApiException {
-      rethrow;
-    } catch (e) {
-      if (e is http.ClientException || e is FormatException || e.toString().contains('SocketException') || e.toString().contains('TimeoutException')) {
-        throw ApiException('Tidak bisa terhubung ke backend: $e');
+      if (attempt < 3) {
+        await Future<void>.delayed(Duration(milliseconds: 1200 * attempt));
       }
-      rethrow;
     }
+    throw lastErr!;
   }
 
   /// Status masa uji perangkat menurut server.
